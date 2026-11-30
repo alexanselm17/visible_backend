@@ -11,6 +11,7 @@ use App\Support\AdminWorkflow;
 use Filament\Forms\Components as F;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Tables\Actions as A;
 use Filament\Tables\Columns as C;
 use Filament\Tables\Filters as T;
@@ -33,7 +34,12 @@ class AdvertImagesResource extends OperationsResource
 
     protected static bool $editable = true;
 
-    protected static array $exportColumns = ['id', 'name', 'campaign.name', 'type', 'capacity', 'valid_until', 'submission_id', 'created_at'];
+    protected static array $exportColumns = ['id', 'name', 'campaign.name', 'type', 'layout', 'capacity', 'valid_until', 'submission_id', 'created_at'];
+
+    protected static function mediaOptions(): array
+    {
+        return [TokenType::TEXT => 'Text', TokenType::IMAGE => 'Full image', TokenType::ADS_IMAGE => 'Ads image', TokenType::VIDEO => 'Video'];
+    }
 
     public static function form(Form $form): Form
     {
@@ -42,25 +48,35 @@ class AdvertImagesResource extends OperationsResource
                 F\TextInput::make('name')->required()->maxLength(255),
                 F\Select::make('campaign_id')->relationship('campaign', 'name')->required()->searchable()->preload(),
                 F\TextInput::make('category')->required()->maxLength(100)->default('General'),
-                F\Select::make('type')->label('Posting format')->options(TokenType::mediaOptions() + ['ads' => 'Ads image (legacy)', 'image' => 'Full image (legacy)'])
-                    ->required()->default('IMAGE')->live()->disabled(fn ($record) => filled($record?->submission_id))
+                F\Select::make('type')->label('Media type')->options(static::mediaOptions())
+                    ->required()->default(TokenType::IMAGE)->live()
+                    ->formatStateUsing(fn ($state, ?AdvertImages $record) => TokenType::normalizeMediaType($state ?: ($record?->mediaType() ?? TokenType::IMAGE)))
+                    ->rules(fn (?AdvertImages $record) => [Rule::in($record?->submission_id ? [$record->mediaType()] : array_keys(static::mediaOptions()))])
+                    ->disabled(fn ($record) => filled($record?->submission_id))->dehydrated()
+                    ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                        if ($state === TokenType::ADS_IMAGE && blank($get('layout'))) {
+                            $set('layout', 'smart_overlay');
+                        }
+                    })
                     ->helperText('Full images are downloaded on their own; Ads images must be attached to a member’s image. Funded adverts keep the format paid for.'),
-                F\Select::make('layout')->label('Image layout')->options(ImageEncoderService::layoutOptions())->nullable()
+                F\Select::make('layout')->label('Ads image layout')->options(ImageEncoderService::layoutOptions())
+                    ->formatStateUsing(fn ($state) => $state ?: 'smart_overlay')
+                    ->required(fn (Get $get) => $get('type') === TokenType::ADS_IMAGE)
                     ->rules([Rule::in(ImageEncoderService::supportedLayouts())])
-                    ->placeholder('Member chooses (legacy behaviour)')
-                    ->visible(fn (Get $get) => TokenType::normalizeMediaType($get('type') ?? TokenType::IMAGE) === TokenType::ADS_IMAGE)
-                    ->disabled(fn ($record) => filled($record?->submission_id))
-                    ->helperText('Funded adverts keep the layout selected during submission approval. Direct staff adverts may set a layout here.'),
+                    ->visible(fn (Get $get) => $get('type') === TokenType::ADS_IMAGE)
+                    ->dehydratedWhenHidden()
+                    ->dehydrateStateUsing(fn ($state, Get $get) => $get('type') === TokenType::ADS_IMAGE ? $state : null)
+                    ->helperText('Choose how the advert is combined with a member’s image. Changes apply to future generated images, including owner-funded adverts; existing downloaded images are unchanged.'),
                 F\TextInput::make('capacity')->label('Maximum participants')->integer()->minValue(1)->required(),
                 F\DateTimePicker::make('valid_until')->required()->default(now()->addWeek()),
                 F\TagsInput::make('badge')->default(['Sponsored']),
                 F\Textarea::make('description')->required()->columnSpanFull(),
             ]),
             F\Section::make('Published media')->columns(2)->schema([
-                F\FileUpload::make('image_path')->label('Image / video thumbnail')->disk('admin_media')->directory('uploads')->image()->maxSize(20480)
-                    ->required(fn (Get $get) => ! in_array($get('type'), ['TEXT']))->downloadable()->openable(),
+                F\FileUpload::make('image_path')->label(fn (Get $get) => $get('type') === TokenType::VIDEO ? 'Video thumbnail' : 'Advert image')->disk('admin_media')->directory('uploads')->image()->maxSize(20480)
+                    ->visible(fn (Get $get) => $get('type') !== TokenType::TEXT)->required()->downloadable()->openable(),
                 F\FileUpload::make('video_path')->label('Video')->disk('admin_media')->directory('uploads')->acceptedFileTypes(['video/mp4', 'video/quicktime', 'video/webm'])->maxSize(51200)
-                    ->required(fn (Get $get) => $get('type') === 'VIDEO')->downloadable()->openable(),
+                    ->visible(fn (Get $get) => $get('type') === TokenType::VIDEO)->required()->downloadable()->openable(),
             ]),
             F\Section::make('Target audience')->schema([
                 F\Repeater::make('target_audience')->schema([
@@ -79,7 +95,10 @@ class AdvertImagesResource extends OperationsResource
         ]))->columns([
             C\ImageColumn::make('image_path')->disk('admin_media')->label('Creative')->square()->size(56),
             C\TextColumn::make('name')->searchable()->sortable()->weight('semibold')->description(fn ($record) => $record->campaign?->name),
-            C\TextColumn::make('type')->label('Posting format')->badge()->formatStateUsing(fn ($state) => TokenType::mediaOptions()[TokenType::normalizeMediaType($state ?? 'IMAGE')] ?? $state),
+            C\TextColumn::make('type')->label('Media type')->badge()->formatStateUsing(fn ($state) => static::mediaOptions()[TokenType::normalizeMediaType($state ?? 'IMAGE')] ?? $state),
+            C\TextColumn::make('layout')->label('Ads image layout')->state(fn ($record) => $record->requiresPersonalImage() ? $record->layout : null)
+                ->formatStateUsing(fn ($state) => ImageEncoderService::layoutOptions()[$state] ?? $state)
+                ->placeholder(fn ($record) => $record->requiresPersonalImage() ? 'Member chooses' : '—')->toggleable(),
             C\TextColumn::make('capacity')->label('Capacity')->numeric()->sortable(),
             C\TextColumn::make('completions_count')->label('Completed')->numeric(),
             C\TextColumn::make('screenshots_count')->label('Screenshots')->numeric(),
@@ -87,7 +106,7 @@ class AdvertImagesResource extends OperationsResource
             C\TextColumn::make('availability')->state(fn ($record) => $record->valid_until >= now() ? 'Live' : 'Ended')->badge()->color(fn ($state) => $state === 'Live' ? 'success' : 'gray'),
         ])->filters([
             T\SelectFilter::make('campaign_id')->relationship('campaign', 'name')->searchable()->label('Campaign'),
-            T\SelectFilter::make('type')->options(TokenType::mediaOptions())->query(function ($query, array $data) {
+            T\SelectFilter::make('type')->label('Media type')->options(static::mediaOptions())->query(function ($query, array $data) {
                 return $query->when($data['value'] ?? null, fn ($query, $type) => $query->whereIn('type', match ($type) {
                     TokenType::IMAGE => ['IMAGE', 'image', 'FULL_IMAGE'],
                     TokenType::ADS_IMAGE => ['ADS_IMAGE', 'ads', 'ADS'],
