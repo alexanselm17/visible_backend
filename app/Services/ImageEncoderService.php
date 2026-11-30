@@ -11,7 +11,7 @@ use RuntimeException;
 
 class ImageEncoderService
 {
-    private const DEFAULT_LAYOUT = 'story';
+    public const DEFAULT_LAYOUT = 'story';
 
     private const SMART_OVERLAY_LAYOUT = 'smart_overlay';
 
@@ -28,6 +28,17 @@ class ImageEncoderService
             ...array_keys(self::splitLayoutConfigs()),
             self::SMART_OVERLAY_LAYOUT,
             self::FLOATING_ADVERT_LAYOUT,
+        ];
+    }
+
+    public static function layoutOptions(): array
+    {
+        return [
+            'story' => 'Story · personal image first',
+            'balanced' => 'Balanced · two image panels',
+            'ad_focus' => 'Advert focus · larger advert',
+            'smart_overlay' => 'Smart overlay · transparent artwork',
+            'floating_advert' => 'Floating advert · inset card',
         ];
     }
 

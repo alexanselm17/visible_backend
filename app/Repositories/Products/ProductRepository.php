@@ -443,6 +443,7 @@ class ProductRepository implements ProductRepositoryInterface
                     'selling_price',
                     'campaign_id',
                     'type',
+                    'layout',
                     'description',
                     'badge',
                     'capital_invested',

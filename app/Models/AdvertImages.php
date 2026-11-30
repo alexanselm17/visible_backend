@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ImageEncoderService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -23,6 +24,7 @@ class AdvertImages extends Model
         'capacity',
         'target_audience',
         'type',
+        'layout',
         'submission_id',
         'repost_of_id',
     ];
@@ -69,6 +71,12 @@ class AdvertImages extends Model
         return $this->mediaType() === TokenType::ADS_IMAGE;
     }
 
+    public function stampLayout(?string $requested = null): string
+    {
+        // A saved admin choice is authoritative, including when old clients send a different layout.
+        return $this->layout ?: ($requested ?: ImageEncoderService::DEFAULT_LAYOUT);
+    }
+
     public function deliveryDetails(): array
     {
         $type = $this->mediaType();
@@ -80,6 +88,8 @@ class AdvertImages extends Model
             'requires_personal_image' => $this->requiresPersonalImage(),
             'download_url' => $this->requiresPersonalImage() ? null : route('download.advert.personalized', ['advertId' => $this->id]),
             'stamp_url' => $this->requiresPersonalImage() ? url('/api/v1/image/stamp') : null,
+            'layout' => $this->requiresPersonalImage() ? $this->layout : null,
+            'layout_locked' => $this->requiresPersonalImage() && filled($this->layout),
         ];
     }
 

@@ -53,6 +53,9 @@ The standalone download rejects attached-image ads. The stamp endpoint and admin
 
 ## Workflow and admin coverage
 
+- When approving an **Ads image** in **Campaigns → Submission workflow**, choose its **Image layout**: Story, Balanced, Advert focus, Smart overlay or Floating advert. The modal starts with Smart overlay; the admin can choose any supported layout before confirming. The choice is saved on `advert_submissions.layout`, shown in the brief/table, and copied to `advert_images.layout` when published and reposted. Full-image/video/text approvals do not use a composition layout. Design upload and token settlement/pricing are unchanged.
+- Deploy the nullable layout columns with `php artisan migrate` (migration `2026_11_30_100000_add_layout_to_advert_submissions_and_images.php`). Existing records are not backfilled or given an invented layout; reruns and rollback preserve saved choices. API approval accepts optional `layout` for attached images; omitting it preserves legacy behaviour. Invalid layouts, and layout choices for other formats, return 422. The admin modal requires a supported choice for attached images.
+- Listings include `layout` and `layout_locked`. When a saved layout exists, `/image/stamp` always uses it, even if an old client sends a different supported `layout`; its response reports the actual layout, `layout_locked: true` and only that layout in `available_layouts`. The admin layout studio uses the same choice and disables its picker for these adverts. Existing adverts with null layout retain the optional member-selected layout and Story fallback. Clients should hide/disable their layout picker when `layout_locked` is true. Funded published adverts display their saved layout read-only; direct staff adverts may select one in the published-advert form.
 - Submission approval and image design support both formats; both require a final image. Image-token submissions cannot publish a video as their final media.
 - Reservations, settlement, extra-token checks and rejection refunds use the captured token wallet, never a combined Platinum balance. A mismatch between a submission and its token type is rejected.
 - Paid published adverts keep their funded format. To change formats, submit and fund a new advert. Direct staff adverts can select either format without pretending to be an owner-funded submission.
@@ -64,6 +67,7 @@ There is no Flutter project in this repository. Update its token picker and form
 
 ## Validation for this change
 
+- `ApprovedImageLayoutTest` covers all five admin approval choices, validation and access checks, non-attached formats, legacy callers, unchanged wallet settlement, publication/repost propagation, locked stamping, original ownership-watermark verification, listing metadata, studio previews and migration install/rerun/rollback/reapply in an isolated SQLite database. No live database is migrated by these tests.
 - Full automated suite: 108 tests, 1,049 assertions passed, including the existing layout pixel/visibility tests, new image-format workflows and Emerald rename preservation/conflict checks.
 - Isolated SQLite databases passed console migration install, rollback and reapply checks for both the image-token split and Emerald rename, preserving wallet balances, token IDs, configured prices and purchase records. A repeated migration run also correctly reported nothing to migrate.
 - Formatting, PHP syntax checks, compiled views and route registration passed.

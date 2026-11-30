@@ -13,12 +13,14 @@ use App\Models\AdvertSubmission;
 use App\Models\AdvertSubmissionMedia;
 use App\Models\Campaign;
 use App\Models\TokenType;
+use App\Services\ImageEncoderService;
 use App\Services\TokenService;
 use App\Services\TokenUsageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -133,6 +135,12 @@ class TokenOnlyAdvertSubmissionController extends Controller
                         'status' => 'Only PENDING_APPROVAL submissions can be approved.',
                     ]);
                 }
+
+                $attachedImage = TokenType::normalizeMediaType($submission->type) === TokenType::ADS_IMAGE;
+                $data = $request->validate([
+                    'layout' => ['nullable', 'string', Rule::in(ImageEncoderService::supportedLayouts()), Rule::prohibitedIf(! $attachedImage)],
+                ]);
+                $submission->layout = $attachedImage ? ($data['layout'] ?? $submission->layout) : null;
 
                 $submission->status = $submission->type === TokenType::TEXT
                     ? AdvertSubmissionStatus::DESIGN_DONE
@@ -346,6 +354,8 @@ class TokenOnlyAdvertSubmissionController extends Controller
                 $advert->name = $submission->name;
                 $advert->target_audience = $submission->target_audience;
                 $advert->type = $submission->type;
+                $advert->layout = TokenType::normalizeMediaType($submission->type) === TokenType::ADS_IMAGE
+                    ? $submission->layout : null;
                 $advert->category = $request->category ?: 'General';
                 $advert->badge = $request->badge;
                 $advert->valid_until = $request->valid_until;

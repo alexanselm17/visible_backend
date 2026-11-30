@@ -37,12 +37,12 @@ class ImageManipulationController extends Controller
         }
         $uploadedFile = $request->file('image');
         $advertId = $request->input('advert_id');
-        $layout = $request->input('layout', 'story');
 
         $advertRecord = AdvertImages::findOrFail($advertId);
         if (! $advertRecord->requiresPersonalImage()) {
             throw ValidationException::withMessages(['advert_id' => 'Only attached-image ads can use this layout. Download full-image adverts on their own.']);
         }
+        $layout = $advertRecord->stampLayout($request->input('layout'));
         $adImagePath = public_path('storage/'.ltrim($advertRecord->image_path, '/'));
 
         if (! file_exists($adImagePath)) {
@@ -69,7 +69,8 @@ class ImageManipulationController extends Controller
             'watermark_ref' => $watermarkRef,
             'advert_id' => $advertId,
             'layout' => $layout,
-            'available_layouts' => ImageEncoderService::supportedLayouts(),
+            'available_layouts' => filled($advertRecord->layout) ? [$layout] : ImageEncoderService::supportedLayouts(),
+            'layout_locked' => filled($advertRecord->layout),
             'posting_format' => TokenType::ADS_IMAGE,
             'token_type' => TokenType::EMERALD,
         ]);

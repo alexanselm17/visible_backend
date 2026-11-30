@@ -6,6 +6,7 @@ use App\Filament\Resources\AdvertImagesResource\Pages;
 use App\Filament\Support\OperationsResource;
 use App\Models\AdvertImages;
 use App\Models\TokenType;
+use App\Services\ImageEncoderService;
 use App\Support\AdminWorkflow;
 use Filament\Forms\Components as F;
 use Filament\Forms\Form;
@@ -14,6 +15,7 @@ use Filament\Tables\Actions as A;
 use Filament\Tables\Columns as C;
 use Filament\Tables\Filters as T;
 use Filament\Tables\Table;
+use Illuminate\Validation\Rule;
 
 class AdvertImagesResource extends OperationsResource
 {
@@ -43,6 +45,12 @@ class AdvertImagesResource extends OperationsResource
                 F\Select::make('type')->label('Posting format')->options(TokenType::mediaOptions() + ['ads' => 'Ads image (legacy)', 'image' => 'Full image (legacy)'])
                     ->required()->default('IMAGE')->live()->disabled(fn ($record) => filled($record?->submission_id))
                     ->helperText('Full images are downloaded on their own; Ads images must be attached to a member’s image. Funded adverts keep the format paid for.'),
+                F\Select::make('layout')->label('Image layout')->options(ImageEncoderService::layoutOptions())->nullable()
+                    ->rules([Rule::in(ImageEncoderService::supportedLayouts())])
+                    ->placeholder('Member chooses (legacy behaviour)')
+                    ->visible(fn (Get $get) => TokenType::normalizeMediaType($get('type') ?? TokenType::IMAGE) === TokenType::ADS_IMAGE)
+                    ->disabled(fn ($record) => filled($record?->submission_id))
+                    ->helperText('Funded adverts keep the layout selected during submission approval. Direct staff adverts may set a layout here.'),
                 F\TextInput::make('capacity')->label('Maximum participants')->integer()->minValue(1)->required(),
                 F\DateTimePicker::make('valid_until')->required()->default(now()->addWeek()),
                 F\TagsInput::make('badge')->default(['Sponsored']),

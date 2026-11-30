@@ -7,6 +7,7 @@ use App\Filament\Support\OperationsResource;
 use App\Http\Controllers\Api\CampaignOwner\TokenOnlyAdvertSubmissionController as Workflow;
 use App\Models\AdvertSubmission;
 use App\Models\TokenType;
+use App\Services\ImageEncoderService;
 use App\Support\AdminWorkflow;
 use Filament\Forms\Components as F;
 use Filament\Forms\Form;
@@ -14,6 +15,7 @@ use Filament\Tables\Actions as A;
 use Filament\Tables\Columns as C;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Validation\Rule;
 
 class AdvertSubmissionResource extends OperationsResource
 {
@@ -41,6 +43,7 @@ class AdvertSubmissionResource extends OperationsResource
                 F\Placeholder::make('audience')->label('Target audience')->columnSpanFull()
                     ->content(fn ($record) => view('filament.components.json-details', ['value' => $record?->target_audience])),
                 F\TextInput::make('target_reach'), F\TextInput::make('status'),
+                F\TextInput::make('layout')->label('Approved image layout')->placeholder('No preset layout'),
             ]),
             F\Section::make('Token reservation & final design')->columns(3)->schema([
                 F\TextInput::make('tokenType.code')->label('Token'),
@@ -64,6 +67,7 @@ class AdvertSubmissionResource extends OperationsResource
                 C\TextColumn::make('user.fullname')->label('Owner')->searchable(),
                 C\TextColumn::make('type')->label('Posting format')->badge()->formatStateUsing(fn ($state) => TokenType::mediaOptions()[$state] ?? $state), Fields::status(),
                 C\TextColumn::make('tokenType.code')->label('Token')->badge(),
+                C\TextColumn::make('layout')->label('Image layout')->formatStateUsing(fn ($state) => ImageEncoderService::layoutOptions()[$state] ?? $state)->placeholder('Not set')->toggleable(),
                 C\TextColumn::make('target_reach')->label('Reach')->numeric()->sortable(),
                 C\TextColumn::make('tokens_reserved')->label('Reserved')->numeric(),
                 C\TextColumn::make('tokens_spent')->label('Spent')->numeric(),
@@ -81,7 +85,16 @@ class AdvertSubmissionResource extends OperationsResource
                     A\Action::make('approve')->color('success')->icon('heroicon-o-check')->requiresConfirmation()
                         ->modalDescription('Reserve remains in place. Images and videos move to design; text becomes ready to publish.')
                         ->visible(fn ($record) => $record->status === 'PENDING_APPROVAL')
-                        ->action(fn ($record) => AdminWorkflow::run(Workflow::class, 'approve', parameters: ['submissionId' => $record->id])),
+                        ->form([
+                            F\Select::make('layout')->label('Image layout')->options(ImageEncoderService::layoutOptions())
+                                ->rules([Rule::in(ImageEncoderService::supportedLayouts())])
+                                ->default(fn ($record) => $record->layout ?: 'smart_overlay')
+                                ->visible(fn ($record) => TokenType::normalizeMediaType($record->type) === TokenType::ADS_IMAGE)
+                                ->required(fn ($record) => TokenType::normalizeMediaType($record->type) === TokenType::ADS_IMAGE)
+                                ->dehydrated(fn ($record) => TokenType::normalizeMediaType($record->type) === TokenType::ADS_IMAGE)
+                                ->helperText('Used when members attach this advert to their own image. The approved layout is kept through publication and reposts; members cannot override it.'),
+                        ])
+                        ->action(fn ($record, array $data) => AdminWorkflow::run(Workflow::class, 'approve', $data, ['submissionId' => $record->id])),
                     A\Action::make('final_design')->label('Upload final design')->icon('heroicon-o-arrow-up-tray')
                         ->visible(fn ($record) => $record->status === 'PENDING_DESIGN')
                         ->form([

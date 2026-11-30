@@ -18,6 +18,7 @@ class AdvertSubmission extends Model
         'target_audience',
         'target_reach',
         'type',
+        'layout',
         'token_type_id',
         'tokens_reserved',
         'tokens_spent',
