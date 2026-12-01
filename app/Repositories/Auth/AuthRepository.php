@@ -140,7 +140,7 @@ class AuthRepository implements AuthRepositoryInterface
                 'fullname'     => $request['fullname'],
                 'username'     => $request['username'],
                 'email'        => $request['email'],
-                'password'     => Hash::make($request['password']),
+                'password'     => $request['password'], // The User model hashes passwords on assignment.
                 'phone'        => $request['phone'],
                 'county_id'    => $request['county'],
                 'subcounty_id' => $request['sub_county'],

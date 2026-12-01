@@ -27,6 +27,8 @@ Selected users can be activated/deactivated, account-verified/unverified, delete
 
 Changing a phone clears its verification, expires pending OTPs for the old number and revokes sessions. Changing an email clears its verification. A code sent to an old phone cannot verify a new phone, including if another API changed the phone.
 
+Password hashing happens once in the `User` model; signup and password-reset callers must pass the original password to the model, not a pre-hashed value. The signup fix prevents new double-hashed passwords without rewriting existing accounts. Users affected by the old signup bug still need one **Reset password** action; that reset also revokes existing sessions. Accounts whose passwords already work need no reset. Phone verification and activation requirements are unchanged.
+
 ## Individual profile
 
 - Profile: identity, location, contacts, referral codes and timestamps.
@@ -56,3 +58,5 @@ php artisan optimize:clear
 The new compatibility migration adds missing account/email verification fields and the account audit table. If account verification is missing, existing verified phones are backfilled as verified accounts, matching the signup flow; existing account flags are preserved. Rollback preserves verification state and audit history.
 
 Tests in FilamentUserManagementTest cover filtering, search, creation controls, activation, separate verification controls, mocked TalkSasa OTP, contact/password changes, recoverable deletion/restoration, manager restrictions, atomic bulk operations, session secrecy, stale-phone OTP rejection and migration compatibility.
+
+`AuthPhoneOtpTest` checks that signup stores a hash matching the original password. `AuthPasswordLifecycleTest` covers signup → OTP verification → activation → sign-in by username/email/phone without a reset, rejected credentials and unverified/inactive accounts, unchanged password hashes on profile edits, dashboard resets/session revocation and recovery of legacy double-hashed passwords. SMS delivery is simulated and all database checks use isolated SQLite fixtures; the unrelated MySQL fraud-summary function is stubbed only for empty fraud-review fixtures.

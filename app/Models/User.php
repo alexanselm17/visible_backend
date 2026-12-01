@@ -108,7 +108,7 @@ class User extends Authenticatable implements FilamentUser, HasName
      */
     public function setPasswordAttribute($value)
     {
-        // Only hash if the password is not already hashed
+        // Assign plaintext passwords to this model; hashing happens here, not in callers.
         if (! empty($value)) {
             $this->attributes['password'] = Hash::make($value);
         }

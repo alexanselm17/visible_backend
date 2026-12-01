@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -96,6 +97,10 @@ class AuthPhoneOtpTest extends TestCase
         ]);
 
         $this->assertSame(1, PhoneVerificationOtp::where('phone', '+254712345678')->count());
+
+        $user = User::where('phone', '+254712345678')->firstOrFail();
+        $this->assertTrue(Hash::check('password123', $user->password), 'The signup password must be hashed exactly once.');
+        $this->assertNotSame('password123', $user->getRawOriginal('password'));
 
         Http::assertSent(function (Request $request): bool {
             return $request->url() === 'https://bulksms.talksasa.com/api/v3/sms/send'
