@@ -13,6 +13,7 @@ use App\Models\AdvertSubmission;
 use App\Models\AdvertSubmissionMedia;
 use App\Models\Campaign;
 use App\Models\TokenType;
+use App\Models\User;
 use App\Services\ImageEncoderService;
 use App\Services\TokenService;
 use App\Services\TokenUsageService;
@@ -35,12 +36,20 @@ class TokenOnlyAdvertSubmissionController extends Controller
 
         try {
             $result = DB::transaction(function () use ($request, $tokens, $usage, &$storedFiles) {
-                $userId = $request->user()->id;
-                $campaign = Campaign::where('owner_id', $userId)->oldest()->first();
+                // Serialize campaign creation when this owner submits multiple adverts at once.
+                $owner = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+                $userId = $owner->id;
+                $campaign = Campaign::where('owner_id', $userId)->oldest()->lockForUpdate()->first();
 
                 if (! $campaign) {
-                    throw ValidationException::withMessages([
-                        'campaign' => 'No campaign found for this campaign owner.',
+                    $businessName = trim((string) $owner->campaignOwnerProfile?->business_name);
+                    // Leave room for " campaign" in the 255-character name column.
+                    $name = $businessName !== ''
+                        ? $businessName
+                        : trim(Str::substr(trim((string) $owner->fullname), 0, 246).' campaign');
+                    $campaign = Campaign::create([
+                        'owner_id' => $userId,
+                        'name' => Str::substr($name, 0, 255),
                     ]);
                 }
 

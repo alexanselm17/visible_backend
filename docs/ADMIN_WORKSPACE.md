@@ -77,6 +77,8 @@ tests/Feature/FilamentOperationsTest.php covers screen rendering, authorization,
 
 `tests/Feature/PublishedAdvertMediaTest.php` covers the four ordered media choices, conditional uploads, all five layouts on creation/editing, legacy format normalization, layout validation, published-list labels/filters, member access denial and unchanged approval history/token finances when staff change a funded advert's layout. It also checks that a forged media-type change cannot bypass the funded-format lock.
 
+`tests/Feature/SubmissionCampaignCreationTest.php` covers automatic campaign creation using business/full names, blank/long Unicode names, unchanged oldest-campaign selection, reuse across submissions and media types, correct wallet reservation/ownership and rollback/file cleanup on failed requests. These isolated SQLite tests exercise the real authentication/active-account middleware; concurrent MySQL locking is not exercised by SQLite.
+
 Panel tests use a disposable SQLite database built from project migrations. Three historical MySQL/session conversion migrations are excluded from that fixture and submission status is normalized for SQLite. This is panel integration coverage, not a MySQL upgrade certification. No live account, purchase, SMS or payout is needed for the tests.
 
 `tests/Feature/IncomeDashboardTest.php` covers finance authorization, rendering, graph datasets, exact minor-unit totals, no double counting, approval-date boundaries, missing timestamps, inactive/archived records, currency/token isolation, date presets/validation, leap-year and monthly/yearly comparisons, explicit filter application, history status/search filters and safe read-only CSV export.
