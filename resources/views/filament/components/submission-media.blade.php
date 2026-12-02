@@ -1,4 +1,11 @@
 <div class="space-y-4">
+    @if ($submission && \App\Models\TokenType::normalizeMediaType($submission->type ?? '') === \App\Models\TokenType::IMAGE)
+        @php($sourceCount = $submission->media->where('type', 'IMAGE')->count())
+        <div class="rounded-xl bg-gray-50 p-4 dark:bg-white/5">
+            <p class="font-semibold">{{ $sourceCount }} {{ \Illuminate\Support\Str::plural('source image', $sourceCount) }} · one final banner</p>
+            <p class="text-sm text-gray-600 dark:text-gray-400">Combine all source images below into one finished Full image banner before uploading the final design.</p>
+        </div>
+    @endif
     @foreach ($submission?->media ?? [] as $media)
         <div>
             <a class="text-primary-600 underline" href="{{ $media->url }}" target="_blank" rel="noopener">{{ $media->original_name ?: 'Original '.$media->type }}</a>
@@ -17,4 +24,3 @@
         <video controls preload="metadata" src="{{ $submission->final_video_url }}" poster="{{ $submission->final_thumbnail_url }}" style="max-height:420px;max-width:100%"></video>
     @endif
 </div>
-

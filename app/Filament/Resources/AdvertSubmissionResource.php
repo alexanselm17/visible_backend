@@ -99,6 +99,10 @@ class AdvertSubmissionResource extends OperationsResource
                         ->visible(fn ($record) => $record->status === 'PENDING_DESIGN')
                         ->form([
                             F\FileUpload::make('final_image')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240)->storeFiles(false)
+                                ->label(fn ($record) => TokenType::normalizeMediaType($record->type) === TokenType::IMAGE ? 'Final combined banner' : 'Final image')
+                                ->helperText(fn ($record) => TokenType::normalizeMediaType($record->type) === TokenType::IMAGE
+                                    ? 'Combine all source images into a single final banner, then upload that one image (up to 10 MB).'
+                                    : 'Upload the finished Ads image as one file (up to 10 MB).')
                                 ->required(fn ($record) => TokenType::isImageMedia($record->type))->visible(fn ($record) => TokenType::isImageMedia($record->type)),
                             F\FileUpload::make('final_video')->acceptedFileTypes(['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm'])->maxSize(51200)->storeFiles(false)
                                 ->required(fn ($record) => $record->type === 'VIDEO')->visible(fn ($record) => $record->type === 'VIDEO'),
